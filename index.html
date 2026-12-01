@@ -20,9 +20,6 @@
   .who{background:var(--card);padding:8px 14px;border-radius:999px;
        box-shadow:var(--shadow);font-size:.9rem}
   .who b{color:var(--brand)}
-  .pill{display:inline-block;padding:2px 10px;border-radius:999px;
-        background:#eef2ff;color:#3730a3;font-weight:600;font-size:.75rem}
-  .pill.live{background:#d1fae5;color:#065f46}
   .toolbar{max-width:1200px;margin:0 auto 18px;display:flex;gap:10px;
            flex-wrap:wrap;align-items:center}
   input,select{font:inherit;padding:10px 12px;border:1px solid #d1d5db;
@@ -35,7 +32,6 @@
   .btn-primary:hover:not(:disabled){background:var(--brand-dark)}
   .btn-ghost{background:#e5e7eb;color:var(--ink)}
   .btn-danger{background:var(--bad);color:#fff}
-  .btn-ok{background:var(--ok);color:#fff}
 
   .reg-wrap{max-width:520px;margin:40px auto;background:var(--card);
             padding:28px;border-radius:var(--radius);box-shadow:var(--shadow)}
@@ -81,19 +77,6 @@
   #toast.ok{background:var(--ok)}
   .stats{max-width:1200px;margin:0 auto 14px;font-size:.85rem;color:var(--muted)}
   .hidden{display:none !important}
-
-  .admin-wrap{max-width:1200px;margin:0 auto}
-  .admin-panel{background:var(--card);border-radius:var(--radius);
-               padding:22px;box-shadow:var(--shadow);margin-bottom:18px}
-  .admin-panel h2{font-size:1.15rem;margin-bottom:4px}
-  .admin-panel p.sub{color:var(--muted);font-size:.85rem;margin-bottom:14px}
-  .admin-btns{display:flex;gap:8px;flex-wrap:wrap}
-  table{width:100%;border-collapse:collapse;font-size:.8rem;margin-top:10px}
-  th,td{border:1px solid #e5e7eb;padding:6px 8px;text-align:left}
-  th{background:#f9fafb}
-  .lock-config{display:flex;gap:10px;align-items:center;margin-top:10px;font-size:.85rem;flex-wrap:wrap}
-  .link-box{background:#eef2ff;border:1px solid #c7d2fe;border-radius:10px;
-            padding:10px 14px;font-size:.8rem;margin-top:10px;word-break:break-all}
 </style>
 </head>
 <body>
@@ -104,7 +87,7 @@
 </header>
 
 <!-- ============================================================
-     STUDENT VIEW
+     STUDENT VIEW ONLY
      ============================================================ -->
 <div id="studentView" class="hidden">
   <div id="regScreen" class="reg-wrap">
@@ -163,16 +146,16 @@
   </div>
 </div>
 
-<!-- ============================================================
-     FIREBASE SDK (Using global namespace instead of modules to prevent loading issues)
-     ============================================================ -->
+<div id="toast"></div>
+
+<!-- FIREBASE SDK -->
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 
 <script>
 /* ===============================================================
-   YOUR FIREBASE CONFIG
+   YOUR FIREBASE CONFIG (Keep this - it connects to your DB)
    =============================================================== */
 const firebaseConfig = {
   apiKey: "AIzaSyBlOAmHKqra-hVbyKv5ezrIsGt4J-LskyM", 
@@ -183,45 +166,18 @@ const firebaseConfig = {
   appId: "1:1071454735972:web:3917a7a2b4fee0250b5971"
 };
 
-/* ===============================================================
-   CONFIG (Your Rules)
-   =============================================================== */
-const FORMATS = {
-  name:  /^[A-Za-z][A-Za-z ]{9,99}$/,
-  index: /^UEB\d{5}24$/,
-  phone: /^0\d{9}$/,
-  sex:   /^[FM]$/
-};
-const MAX_PER_GROUP = 5;
-const MIN_FEMALES   = 2;
-const NUM_GROUPS    = 40;
-/* ===============================================================
-   INIT FIREBASE + AUTH
-   =============================================================== */
 firebase.initializeApp(firebaseConfig);
 const db = firebase.firestore();
 const auth = firebase.auth();
 
 let ready = false;
-
-/* ===============================================================
-   LIVE STATE
-   =============================================================== */
-let STUDENTS   = [];   
-let GROUPS     = Array.from({length:NUM_GROUPS}, (_,i)=>
+let STUDENTS = [];   
+let GROUPS = Array.from({length:40}, (_,i)=>
                     ({id:i+1, name:`Group ${i+1}`, members:[], locked:false}));
-let SETTINGS   = {autoLockMode:"smart"};
-let currentStudent = null;
+let currentStudent = null;   
 
-/* ===============================================================
-   HELPERS
-   =============================================================== */
+/* HELPERS */
 const norm = s => (s || "").trim().toLowerCase();
-const femaleCount = g => g.members
-  .map(idx => STUDENTS.find(s => s.index === idx))
-  .filter(s => s && s.sex === "F").length;
-const isFull       = g => g.members.length >= MAX_PER_GROUP;
-const hasEnoughFem = g => femaleCount(g) >= MIN_FEMALES;
 const groupOf = index => GROUPS.find(g => g.members.includes(index)) || null;
 
 function toast(msg, type=""){
@@ -232,19 +188,7 @@ function toast(msg, type=""){
   el._t = setTimeout(() => el.className = "", 2800);
 }
 
-function validateField(fieldId, raw){
-  const wrap = document.getElementById("f-" + fieldId);
-  if (!wrap) return;
-  wrap.classList.remove("invalid","valid");
-  if (!raw) return;
-  const value = fieldId === "index" ? raw.trim().toUpperCase() : raw.trim();
-  if (FORMATS[fieldId].test(value)) wrap.classList.add("valid");
-  else wrap.classList.add("invalid");
-}
-
-/* ===============================================================
-   BOOTSTRAP: anonymous auth, then live listeners
-   =============================================================== */
+/* BOOTSTRAP */
 (async function boot(){
   try {
     await auth.signInAnonymously();
@@ -266,28 +210,20 @@ function validateField(fieldId, raw){
     }
     const map = {};
     snap.docs.forEach(d => { map[d.id] = d.data(); });
-    GROUPS = Array.from({length:NUM_GROUPS}, (_,i) => {
+    GROUPS = Array.from({length:40}, (_,i) => {
       const id = String(i+1);
       return map[id] || {id:i+1, name:`Group ${i+1}`, members:[], locked:false};
     });
     onDataChanged();
   });
 
-  db.collection("settings").doc(SETTINGS_DOC).onSnapshot(snap => {
-    if (snap.exists) SETTINGS = snap.data();
-    const el = document.getElementById("autoLockMode");
-    if (el) el.value = SETTINGS.autoLockMode;
-    onDataChanged();
-  });
-
   ready = true;
-  document.getElementById("studentView").classList.remove("hidden");
   route();
 })();
 
 async function seedGroups(){
   const batch = db.batch();
-  for (let i = 1; i <= NUM_GROUPS; i++){
+  for (let i = 1; i <= 40; i++){
     batch.set(db.collection("groups").doc(String(i)),
       {id:i, name:`Group ${i}`, members:[], locked:false});
   }
@@ -295,16 +231,10 @@ async function seedGroups(){
 }
 
 function onDataChanged(){
-  if (window.location.hash === "#admin"){
-    if (adminUnlocked){ renderAdminStats(); renderPreview(); }
-  } else {
-    if (currentStudent) renderGroups();
-  }
+  if (currentStudent) renderGroups();
 }
 
-/* ===============================================================
-   ROUTING
-   =============================================================== */
+/* ROUTING */
 function route(){
   if (!ready) return;
   document.getElementById("studentView").classList.remove("hidden");
@@ -312,28 +242,29 @@ function route(){
   if (currentStudent){
     document.getElementById("regScreen").classList.add("hidden");
     document.getElementById("groupScreen").classList.remove("hidden");
+    document.getElementById("whoBox").innerHTML = 
+      `Signed in: <b>${currentStudent.name}</b> (${currentStudent.sex==="F"?"Female":"Male"}) · ${currentStudent.index}`;
     renderGroups();
   } else {
     document.getElementById("regScreen").classList.remove("hidden");
     document.getElementById("groupScreen").classList.add("hidden");
+    document.getElementById("whoBox").textContent = "Not registered";
   }
 }
-function updateLinks(){
-  const base = location.origin + location.pathname;
-  const sEl = document.getElementById("studentLink");
-  const aEl = document.getElementById("adminLink");
-  if (sEl) sEl.textContent = base + "#register";
-  if (aEl) aEl.textContent = base + "#admin";
-}
 
-/* ===============================================================
-   STUDENT REGISTRATION
-   =============================================================== */
+/* REGISTRATION */
 async function registerStudent(){
   const name  = document.getElementById("inName").value.trim();
   const index = document.getElementById("inIndex").value.trim().toUpperCase();
   const sex   = document.getElementById("inSex").value;
   const phone = document.getElementById("inPhone").value.trim();
+
+  const FORMATS = {
+    name:  /^[A-Za-z][A-Za-z ]{9,99}$/,
+    index: /^UEB\d{5}24$/,
+    phone: /^0\d{9}$/,
+    sex:   /^[FM]$/
+  };
 
   ["f-name","f-index","f-sex","f-phone"].forEach(id =>
     document.getElementById(id).classList.remove("invalid","valid"));
@@ -346,9 +277,7 @@ async function registerStudent(){
   if (!FORMATS.sex.test(sex))     flag("sex");
   if (!FORMATS.phone.test(phone)) flag("phone");
   
-  if (!ok) {
-    return toast("Please fix the highlighted fields in red.", "err");
-  }
+  if (!ok) return toast("Please fix the highlighted fields in red.", "err");
 
   if (STUDENTS.some(s => norm(s.name) === norm(name))){
     flag("name"); return toast("That name is already registered.", "err");
@@ -366,7 +295,6 @@ async function registerStudent(){
     route();
   } catch(e){
     toast("Registration failed: " + e.message, "err");
-    console.error(e);
   }
 }
 
@@ -393,9 +321,7 @@ function signOut(){
   route();
 }
 
-/* ===============================================================
-   STUDENT — group grid
-   =============================================================== */
+/* GROUP RENDERING */
 function renderGroups(){
   const grid  = document.getElementById("grid");
   const q     = norm(document.getElementById("searchBox").value);
@@ -410,8 +336,8 @@ function renderGroups(){
       .map(idx => STUDENTS.find(s => s.index === idx))
       .filter(Boolean);
     const f = members.filter(s => s.sex === "F").length;
-    const full = g.members.length >= MAX_PER_GROUP;
-    const enoughF = f >= MIN_FEMALES;
+    const full = g.members.length >= 5;
+    const enoughF = f >= 2;
     const mine = myGroup && myGroup.id === g.id;
 
     if (q){
@@ -429,10 +355,10 @@ function renderGroups(){
     if (full) status = "full";
     else if (enoughF && g.members.length > 0) status = "ok";
 
-    let badges = `<span class="badge b-neutral">${g.members.length}/${MAX_PER_GROUP}</span>`;
+    let badges = `<span class="badge b-neutral">${g.members.length}/5</span>`;
     badges += enoughF
       ? `<span class="badge b-ok">✓ ${f}♀</span>`
-      : `<span class="badge b-warn">⚠ needs ${MIN_FEMALES - f}♀</span>`;
+      : `<span class="badge b-warn">⚠ needs ${2 - f}♀</span>`;
     if (full) badges += `<span class="badge b-bad">Full</span>`;
     if (g.locked) badges += `<span class="badge b-neutral">🔒 Locked</span>`;
 
@@ -473,17 +399,14 @@ function renderGroups(){
   document.getElementById("statsBox").textContent =
     `Showing ${shown} of ${GROUPS.length} groups · ` +
     `${STUDENTS.length} student(s) registered · ` +
-    `${GROUPS.reduce((a,g)=>a+g.members.length,0)} placed · ` +
-    `${GROUPS.filter(g=>g.locked).length} locked`;
+    `${GROUPS.reduce((a,g)=>a+g.members.length,0)} placed`;
 
   if (!shown) grid.innerHTML =
     `<div style="grid-column:1/-1;text-align:center;color:#9ca3af;padding:40px">
        No groups match your filter.</div>`;
 }
 
-/* ===============================================================
-   JOIN / LEAVE
-   =============================================================== */
+/* JOIN / LEAVE */
 async function joinGroup(groupId){
   const s = currentStudent;
   if (!s) return toast("Sign in first.", "err");
@@ -492,7 +415,7 @@ async function joinGroup(groupId){
   const g = GROUPS.find(x => x.id === groupId);
   if (!g) return;
   if (g.locked)  return toast("This group is locked.", "err");
-  if (g.members.length >= MAX_PER_GROUP) return toast("Group is full (max 5).", "err");
+  if (g.members.length >= 5) return toast("Group is full (max 5).", "err");
 
   const newMembers = [...g.members, s.index];
 
@@ -503,14 +426,9 @@ async function joinGroup(groupId){
   await db.collection("students").doc(s.index).set({ ...s, group: g.name });
   currentStudent = {...s, group: g.name};
 
-  // Auto-lock check
+  // Auto-lock check (Smart Mode: 5 members AND >=2 females)
   const fCount = newMembers.map(idx => STUDENTS.find(st => st.index === idx)).filter(st => st && st.sex === "F").length;
-  let shouldLock = false;
-  
-  if (SETTINGS.autoLockMode === "full" && newMembers.length >= MAX_PER_GROUP) shouldLock = true;
-  if (SETTINGS.autoLockMode === "smart" && newMembers.length >= MAX_PER_GROUP && fCount >= MIN_FEMALES) shouldLock = true;
-
-  if (shouldLock) {
+  if (newMembers.length >= 5 && fCount >= 2) {
     await db.collection("groups").doc(String(g.id)).set({ locked: true }, {merge:true});
     toast(`${g.name} is now full and automatically locked 🔒`, "ok");
   } else {
@@ -528,6 +446,7 @@ async function leaveGroup(groupId){
   
   const newMembers = g.members.filter(i => i !== s.index);
   await db.collection("groups").doc(String(g.id)).set({ members: newMembers }, {merge:true});
+  await db.collection("groups").doc(String(g.id)).set({ locked: false }, {merge:true}); // Unlock if someone leaves
   await db.collection("students").doc(s.index).set({ ...s, group: null });
   
   currentStudent = {...s, group: null};
