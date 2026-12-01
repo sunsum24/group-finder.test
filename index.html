@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Group Finder</title>
+<style>
+  :root{
+    --bg:#f4f6fb; --card:#fff; --ink:#1f2937; --muted:#6b7280;
+    --brand:#4f46e5; --brand-dark:#4338ca;
+    --ok:#10b981; --warn:#f59e0b; --bad:#ef4444;
+    --radius:14px; --shadow:0 4px 18px rgba(0,0,0,.08);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+       background:var(--bg);color:var(--ink);padding:24px;line-height:1.5}
+  header{max-width:1200px;margin:0 auto 20px;display:flex;
+         justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+  h1{font-size:1.5rem}
+  .who{background:var(--card);padding:8px 14px;border-radius:999px;
+       box-shadow:var(--shadow);font-size:.9rem}
+  .who b{color:var(--brand)}
+  .pill{display:inline-block;padding:2px 10px;border-radius:999px;
+        background:#eef2ff;color:#3730a3;font-weight:600;font-size:.75rem}
+  .pill.live{background:#d1fae5;color:#065f46}
+  .toolbar{max-width:1200px;margin:0 auto 18px;display:flex;gap:10px;
+           flex-wrap:wrap;align-items:center}
+  input,select{font:inherit;padding:10px 12px;border:1px solid #d1d5db;
+               border-radius:10px;background:#fff;outline:none;width:100%}
+  input:focus,select:focus{border-color:var(--brand);box-shadow:0 0 0 3px #e0e7ff}
+  button{font:inherit;cursor:pointer;border:none;border-radius:10px;
+         padding:10px 16px;font-weight:600;transition:.15s}
+  button:disabled{cursor:not-allowed;opacity:.45}
+  .btn-primary{background:var(--brand);color:#fff}
+  .btn-primary:hover:not(:disabled){background:var(--brand-dark)}
+  .btn-ghost{background:#e5e7eb;color:var(--ink)}
+  .btn-danger{background:var(--bad);color:#fff}
+  .btn-ok{background:var(--ok);color:#fff}
+
+  .reg-wrap{max-width:520px;margin:40px auto;background:var(--card);
+            padding:28px;border-radius:var(--radius);box-shadow:var(--shadow)}
+  .reg-wrap h2{font-size:1.25rem;margin-bottom:6px}
+  .reg-wrap p.sub{color:var(--muted);font-size:.9rem;margin-bottom:18px}
+  .field{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+  .field label{font-size:.85rem;font-weight:600;color:var(--muted)}
+  .field label .hint{font-weight:400;color:#9ca3af;font-size:.78rem}
+  .field .err{color:var(--bad);font-size:.78rem;display:none}
+  .field.invalid input,.field.invalid select{border-color:var(--bad); background-color: #fef2f2;}
+  .field.invalid .err{display:block}
+  .field.valid input,.field.valid select{border-color:var(--ok)}
+
+  .grid{max-width:1200px;margin:0 auto;display:grid;gap:16px;
+        grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+  .card{background:var(--card);border-radius:var(--radius);padding:18px;
+        box-shadow:var(--shadow);display:flex;flex-direction:column;gap:10px;
+        border-top:5px solid var(--muted);transition:.2s}
+  .card.ok{border-top-color:var(--ok)}
+  .card.warn{border-top-color:var(--warn)}
+  .card.full{border-top-color:var(--bad)}
+  .card.mine{outline:2px solid var(--brand);outline-offset:2px}
+  .card h3{font-size:1.05rem}
+  .badges{display:flex;gap:6px;flex-wrap:wrap}
+  .badge{font-size:.72rem;padding:3px 9px;border-radius:999px;font-weight:700}
+  .b-ok{background:#d1fae5;color:#065f46}
+  .b-warn{background:#fef3c7;color:#92400e}
+  .b-bad{background:#fee2e2;color:#991b1b}
+  .b-neutral{background:#e5e7eb;color:#374151}
+  .members{list-style:none;font-size:.85rem;display:flex;flex-direction:column;gap:3px;
+           max-height:120px;overflow-y:auto}
+  .members li{display:flex;justify-content:space-between;color:var(--muted)}
+  .members li .g{font-weight:700}
+  .g-F{color:#db2777}
+  .g-M{color:#2563eb}
+  .card-actions{margin-top:auto;display:flex;gap:8px}
+  .card-actions button{flex:1;padding:9px}
+  #toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(120%);
+         background:var(--ink);color:#fff;padding:12px 20px;border-radius:10px;
+         font-size:.9rem;transition:.3s;box-shadow:var(--shadow);z-index:50;max-width:90vw}
+  #toast.show{transform:translateX(-50%) translateY(0)}
+  #toast.err{background:var(--bad)}
+  #toast.ok{background:var(--ok)}
+  .stats{max-width:1200px;margin:0 auto 14px;font-size:.85rem;color:var(--muted)}
+  .hidden{display:none !important}
+
+  .admin-wrap{max-width:1200px;margin:0 auto}
+  .admin-panel{background:var(--card);border-radius:var(--radius);
+               padding:22px;box-shadow:var(--shadow);margin-bottom:18px}
+  .admin-panel h2{font-size:1.15rem;margin-bottom:4px}
+  .admin-panel p.sub{color:var(--muted);font-size:.85rem;margin-bottom:14px}
+  .admin-btns{display:flex;gap:8px;flex-wrap:wrap}
+  table{width:100%;border-collapse:collapse;font-size:.8rem;margin-top:10px}
+  th,td{border:1px solid #e5e7eb;padding:6px 8px;text-align:left}
+  th{background:#f9fafb}
+  .lock-config{display:flex;gap:10px;align-items:center;margin-top:10px;font-size:.85rem;flex-wrap:wrap}
+  .link-box{background:#eef2ff;border:1px solid #c7d2fe;border-radius:10px;
+            padding:10px 14px;font-size:.8rem;margin-top:10px;word-break:break-all}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>👥 Group Finder</h1>
+  <div class="who" id="whoBox">Connecting to database…</div>
+</header>
+
+<!-- ============================================================
+     STUDENT VIEW
+     ============================================================ -->
+<div id="studentView" class="hidden">
+  <div id="regScreen" class="reg-wrap">
+    <h2>Student Registration</h2>
+    <p class="sub">All fields strictly validated. Name and Index Number must be unique.</p>
+
+    <div class="field" id="f-name">
+      <label for="inName">Full Name <span class="hint">(letters &amp; spaces, 10–100 chars)</span></label>
+      <input id="inName" placeholder="e.g. Ama Mensah Boateng" autocomplete="off" maxlength="100">
+      <span class="err">Only letters and spaces, 10–100 characters.</span>
+    </div>
+    <div class="field" id="f-index">
+      <label for="inIndex">Index Number <span class="hint">(UEB + 5 digits + 24)</span></label>
+      <input id="inIndex" placeholder="e.g. UEB1234524" autocomplete="off"
+             maxlength="10" style="text-transform:uppercase">
+      <span class="err">Format: UEB + exactly 5 digits + 24 (e.g. UEB1234524).</span>
+    </div>
+    <div class="field" id="f-sex">
+      <label for="inSex">Sex</label>
+      <select id="inSex">
+        <option value="">-- select --</option>
+        <option value="F">Female</option>
+        <option value="M">Male</option>
+      </select>
+      <span class="err">Please select your sex.</span>
+    </div>
+    <div class="field" id="f-phone">
+      <label for="inPhone">Phone Number <span class="hint">(10 digits, starts with 0)</span></label>
+      <input id="inPhone" placeholder="e.g. 0244123456" autocomplete="off"
+             inputmode="numeric" maxlength="10">
+      <span class="err">Exactly 10 digits, starting with 0.</span>
+    </div>
+    <button class="btn-primary" style="width:100%" onclick="registerStudent()">
+      Register &amp; Continue
+    </button>
+    <button class="btn-ghost" style="width:100%;margin-top:8px" onclick="openReturningLogin()">
+      Already registered? Sign in
+    </button>
+  </div>
+
+  <div id="groupScreen" class="hidden">
+    <div class="toolbar">
+      <input id="searchBox" placeholder="🔍 Search group or member…"
+             oninput="renderGroups()" style="flex:1;min-width:200px">
+      <select id="filterBox" onchange="renderGroups()" style="max-width:200px">
+        <option value="all">All groups</option>
+        <option value="space">Has space</option>
+        <option value="needf">Needs females</option>
+        <option value="ready">Ready to lock</option>
+        <option value="mine">My group</option>
+      </select>
+      <button class="btn-ghost" style="width:auto" onclick="signOut()">Sign out</button>
+    </div>
+    <div class="stats" id="statsBox"></div>
+    <main id="grid" class="grid"></main>
+  </div>
+</div>
+
+<!-- ============================================================
+     ADMIN VIEW (only via #admin)
+     ============================================================ -->
+<div id="adminView" class="admin-wrap hidden">
+  <div id="adminLogin" class="admin-panel" style="max-width:420px;margin:40px auto">
+    <h2>🔒 Admin Access</h2>
+    <p class="sub">Enter the admin password to continue.</p>
+    <div class="field">
+      <input id="adminPass" type="password" placeholder="Admin password"
+             onkeydown="if(event.key==='Enter')tryAdminLogin()">
+    </div>
+    <button class="btn-primary" style="width:100%" onclick="tryAdminLogin()">Unlock</button>
+  </div>
+
+  <div id="adminDash" class="hidden">
+    <div class="admin-panel">
+      <h2>📊 Admin Dashboard <span class="pill live" id="livePill">● live</span></h2>
+      <p class="sub" id="adminStats">—</p>
+      <div class="admin-btns">
+        <button class="btn-ghost" onclick="exportCSV()">⬇ Download CSV</button>
+        <button class="btn-ghost" onclick="exportJSON()">⬇ Download JSON</button>
+        <button class="btn-ghost" onclick="renderPreview()">🔄 Refresh table</button>
+        <button class="btn-ghost" onclick="window.location.hash='register'">👤 Student view</button>
+      </div>
+      
+      <hr style="margin:20px 0; border:0; border-top:1px solid #e5e7eb;">
+      
+      <div class="admin-btns">
+        <button class="btn-ghost" onclick="unassignEveryone()">↩️ Unassign everyone (keep students)</button>
+        <button class="btn-ghost" onclick="archiveAndReset()">📦 Archive & reset (New Cohort)</button>
+        <button class="btn-danger" onclick="wipeAndReseed()">⚠️ Hard Wipe</button>
+      </div>
+
+      <div class="lock-config">
+        <label><b>Auto-lock mode:</b></label>
+        <select id="autoLockMode" style="max-width:280px"
+                onchange="setAutoLockMode(this.value)">
+          <option value="smart">Smart (5 members AND ≥2 females)</option>
+          <option value="full">Simple (lock as soon as 5/5)</option>
+        </select>
+      </div>
+      <div class="link-box">
+        <b>Student link:</b> <span id="studentLink"></span><br>
+        <b>Admin link:</b> <span id="adminLink"></span>
+      </div>
+    </div>
+
+    <div class="admin-panel">
+      <h2>👥 All Registered Students</h2>
+      <div id="previewBox">Loading…</div>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<!-- ============================================================
+     FIREBASE SDK (Using global namespace instead of modules to prevent loading issues)
+     ============================================================ -->
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+
+<script>
+/* ===============================================================
+   YOUR FIREBASE CONFIG
+   =============================================================== */
+const firebaseConfig = {
+  apiKey: "AIzaSyBlOAmHKqra-hVbyKv5ezrIsGt4J-LskyM", 
+  authDomain: "group-finder-ee3da.firebaseapp.com",
+  projectId: "group-finder-ee3da",
+  storageBucket: "group-finder-ee3da.firebasestorage.app",
+  messagingSenderId: "1071454735972",
+  appId: "1:1071454735972:web:3917a7a2b4fee0250b5971"
+};
+
+/* ===============================================================
+   CONFIG (Your Rules)
+   =============================================================== */
+const FORMATS = {
+  name:  /^[A-Za-z][A-Za-z ]{9,99}$/,
+  index: /^UEB\d{5}24$/,
+  phone: /^0\d{9}$/,
+  sex:   /^[FM]$/
+};
+const MAX_PER_GROUP = 5;
+const MIN_FEMALES   = 2;
+const NUM_GROUPS    = 40;
+const ADMIN_PASSWORD = "admin123";   // ⚠️ CHANGE THIS
+const SETTINGS_DOC  = "appSettings"; 
+
+/* ===============================================================
+   INIT FIREBASE + AUTH
+   =============================================================== */
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+const auth = firebase.auth();
+
+let ready = false;
+
+/* ===============================================================
+   LIVE STATE
+   =============================================================== */
+let STUDENTS   = [];   
+let GROUPS     = Array.from({length:NUM_GROUPS}, (_,i)=>
+                    ({id:i+1, name:`Group ${i+1}`, members:[], locked:false}));
+let SETTINGS   = {autoLockMode:"smart"};
+let currentStudent = null;   
+let adminUnlocked  = false;
+
+/* ===============================================================
+   HELPERS
+   =============================================================== */
+const norm = s => (s || "").trim().toLowerCase();
+const femaleCount = g => g.members
+  .map(idx => STUDENTS.find(s => s.index === idx))
+  .filter(s => s && s.sex === "F").length;
+const isFull       = g => g.members.length >= MAX_PER_GROUP;
+const hasEnoughFem = g => femaleCount(g) >= MIN_FEMALES;
+const groupOf = index => GROUPS.find(g => g.members.includes(index)) || null;
+
+function toast(msg, type=""){
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.className = "show " + type;
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.className = "", 2800);
+}
+
+function validateField(fieldId, raw){
+  const wrap = document.getElementById("f-" + fieldId);
+  if (!wrap) return;
+  wrap.classList.remove("invalid","valid");
+  if (!raw) return;
+  const value = fieldId === "index" ? raw.trim().toUpperCase() : raw.trim();
+  if (FORMATS[fieldId].test(value)) wrap.classList.add("valid");
+  else wrap.classList.add("invalid");
+}
+
+/* ===============================================================
+   BOOTSTRAP: anonymous auth, then live listeners
+   =============================================================== */
+(async function boot(){
+  try {
+    await auth.signInAnonymously();
+  } catch(e){
+    document.getElementById("whoBox").textContent = "Auth failed — " + e.message;
+    console.error(e);
+    return;
+  }
+
+  db.collection("students").onSnapshot(snap => {
+    STUDENTS = snap.docs.map(d => d.data());
+    onDataChanged();
+  });
+
+  db.collection("groups").onSnapshot(snap => {
+    if (snap.empty){
+      seedGroups();
+      return;
+    }
+    const map = {};
+    snap.docs.forEach(d => { map[d.id] = d.data(); });
+    GROUPS = Array.from({length:NUM_GROUPS}, (_,i) => {
+      const id = String(i+1);
+      return map[id] || {id:i+1, name:`Group ${i+1}`, members:[], locked:false};
+    });
+    onDataChanged();
+  });
+
+  db.collection("settings").doc(SETTINGS_DOC).onSnapshot(snap => {
+    if (snap.exists) SETTINGS = snap.data();
+    const el = document.getElementById("autoLockMode");
+    if (el) el.value = SETTINGS.autoLockMode;
+    onDataChanged();
+  });
+
+  ready = true;
+  document.getElementById("studentView").classList.remove("hidden");
+  route();
+})();
+
+async function seedGroups(){
+  const batch = db.batch();
+  for (let i = 1; i <= NUM_GROUPS; i++){
+    batch.set(db.collection("groups").doc(String(i)),
+      {id:i, name:`Group ${i}`, members:[], locked:false});
+  }
+  await batch.commit();
+}
+
+function onDataChanged(){
+  if (window.location.hash === "#admin"){
+    if (adminUnlocked){ renderAdminStats(); renderPreview(); }
+  } else {
+    if (currentStudent) renderGroups();
+  }
+}
+
+/* ===============================================================
+   ROUTING
+   =============================================================== */
+function route(){
+  if (!ready) return;
+  const isAdmin = window.location.hash === "#admin";
+  document.getElementById("studentView").classList.toggle("hidden", isAdmin);
+  document.getElementById("adminView").classList.toggle("hidden", !isAdmin);
+
+  if (isAdmin){
+    document.getElementById("adminLogin").classList.toggle("hidden", adminUnlocked);
+    document.getElementById("adminDash").classList.toggle("hidden", !adminUnlocked);
+    document.getElementById("whoBox").innerHTML = `Admin mode <span class="pill live">● live</span>`;
+    if (adminUnlocked){ renderAdminStats(); renderPreview(); }
+    else document.getElementById("adminPass").value = "";
+  } else {
+    document.getElementById("whoBox").innerHTML = currentStudent
+      ? `Signed in: <b>${currentStudent.name}</b> (${currentStudent.sex==="F"?"Female":"Male"}) · ${currentStudent.index}`
+      : "Not registered";
+    if (currentStudent){
+      document.getElementById("regScreen").classList.add("hidden");
+      document.getElementById("groupScreen").classList.remove("hidden");
+      renderGroups();
+    } else {
+      document.getElementById("regScreen").classList.remove("hidden");
+      document.getElementById("groupScreen").classList.add("hidden");
+    }
+  }
+  updateLinks();
+}
+window.addEventListener("hashchange", route);
+
+function updateLinks(){
+  const base = location.origin + location.pathname;
+  const sEl = document.getElementById("studentLink");
+  const aEl = document.getElementById("adminLink");
+  if (sEl) sEl.textContent = base + "#register";
+  if (aEl) aEl.textContent = base + "#admin";
+}
+
+/* ===============================================================
+   STUDENT REGISTRATION
+   =============================================================== */
+async function registerStudent(){
+  const name  = document.getElementById("inName").value.trim();
+  const index = document.getElementById("inIndex").value.trim().toUpperCase();
+  const sex   = document.getElementById("inSex").value;
+  const phone = document.getElementById("inPhone").value.trim();
+
+  ["f-name","f-index","f-sex","f-phone"].forEach(id =>
+    document.getElementById(id).classList.remove("invalid","valid"));
+
+  let ok = true;
+  const flag = id => { document.getElementById("f-"+id).classList.add("invalid"); ok = false; };
+
+  if (!FORMATS.name.test(name))   flag("name");
+  if (!FORMATS.index.test(index)) flag("index");
+  if (!FORMATS.sex.test(sex))     flag("sex");
+  if (!FORMATS.phone.test(phone)) flag("phone");
+  
+  if (!ok) {
+    return toast("Please fix the highlighted fields in red.", "err");
+  }
+
+  if (STUDENTS.some(s => norm(s.name) === norm(name))){
+    flag("name"); return toast("That name is already registered.", "err");
+  }
+  if (STUDENTS.some(s => s.index === index)){
+    flag("index"); return toast("That index number is already registered.", "err");
+  }
+
+  const student = { name, index, sex, phone, group: null, createdAt: Date.now() };
+
+  try {
+    await db.collection("students").doc(index).set(student);
+    currentStudent = student;
+    toast(`Welcome, ${name}! Choose a group below.`, "ok");
+    route();
+  } catch(e){
+    toast("Registration failed: " + e.message, "err");
+    console.error(e);
+  }
+}
+
+async function openReturningLogin(){
+  const index = (prompt("Enter your registered Index Number:") || "").trim().toUpperCase();
+  if (!index) return;
+  try {
+    const snap = await db.collection("students").doc(index).get();
+    if (!snap.exists) return toast("No student found with that index number.", "err");
+    currentStudent = snap.data();
+    toast(`Welcome back, ${currentStudent.name}!`, "ok");
+    route();
+  } catch(e){
+    toast("Login failed: " + e.message, "err");
+  }
+}
+
+function signOut(){
+  currentStudent = null;
+  ["inName","inIndex","inSex","inPhone"].forEach(id =>
+    document.getElementById(id).value = "");
+  document.querySelectorAll(".field").forEach(f =>
+    f.classList.remove("invalid","valid"));
+  route();
+}
+
+/* ===============================================================
+   STUDENT — group grid
+   =============================================================== */
+function renderGroups(){
+  const grid  = document.getElementById("grid");
+  const q     = norm(document.getElementById("searchBox").value);
+  const filter= document.getElementById("filterBox").value;
+  grid.innerHTML = "";
+
+  const myGroup = currentStudent ? groupOf(currentStudent.index) : null;
+  let shown = 0;
+
+  GROUPS.forEach(g => {
+    const members = g.members
+      .map(idx => STUDENTS.find(s => s.index === idx))
+      .filter(Boolean);
+    const f = members.filter(s => s.sex === "F").length;
+    const full = g.members.length >= MAX_PER_GROUP;
+    const enoughF = f >= MIN_FEMALES;
+    const mine = myGroup && myGroup.id === g.id;
+
+    if (q){
+      const hay = (g.name + " " + members.map(m => m.name + " " + m.index).join(" ")).toLowerCase();
+      if (!hay.includes(q)) return;
+    }
+    if (filter === "space" && (full || g.locked)) return;
+    if (filter === "needf" && enoughF) return;
+    if (filter === "ready" && !(enoughF && !full)) return;
+    if (filter === "mine" && !mine) return;
+
+    shown++;
+
+    let status = "warn";
+    if (full) status = "full";
+    else if (enoughF && g.members.length > 0) status = "ok";
+
+    let badges = `<span class="badge b-neutral">${g.members.length}/${MAX_PER_GROUP}</span>`;
+    badges += enoughF
+      ? `<span class="badge b-ok">✓ ${f}♀</span>`
+      : `<span class="badge b-warn">⚠ needs ${MIN_FEMALES - f}♀</span>`;
+    if (full) badges += `<span class="badge b-bad">Full</span>`;
+    if (g.locked) badges += `<span class="badge b-neutral">🔒 Locked</span>`;
+
+    const memberList = members.length
+      ? members.map(m => `
+          <li>
+            <span>${m.name} <small style="color:#9ca3af">(${m.index})</small></span>
+            <span class="g g-${m.sex}">${m.sex}</span>
+          </li>`).join("")
+      : `<li style="color:#9ca3af">No members yet</li>`;
+
+    let actionHTML = "";
+    if (mine && !g.locked){
+      actionHTML = `<button class="btn-danger" onclick="leaveGroup(${g.id})">Leave</button>`;
+    } else if (mine && g.locked){
+      actionHTML = `<button class="btn-ghost" disabled>🔒 Locked — you're in</button>`;
+    } else if (myGroup){
+      actionHTML = `<button class="btn-ghost" disabled>In ${myGroup.name}</button>`;
+    } else if (g.locked){
+      actionHTML = `<button class="btn-ghost" disabled>Locked</button>`;
+    } else if (full){
+      actionHTML = `<button class="btn-ghost" disabled>Full</button>`;
+    } else {
+      actionHTML = `<button class="btn-primary" onclick="joinGroup(${g.id})">Join</button>`;
+    }
+
+    const card = document.createElement("div");
+    card.className = `card ${status} ${mine ? "mine" : ""}`;
+    card.innerHTML = `
+      <h3>${g.name} ${mine ? "⭐" : ""}</h3>
+      <div class="badges">${badges}</div>
+      <ul class="members">${memberList}</ul>
+      <div class="card-actions">${actionHTML}</div>
+    `;
+    grid.appendChild(card);
+  });
+
+  document.getElementById("statsBox").textContent =
+    `Showing ${shown} of ${GROUPS.length} groups · ` +
+    `${STUDENTS.length} student(s) registered · ` +
+    `${GROUPS.reduce((a,g)=>a+g.members.length,0)} placed · ` +
+    `${GROUPS.filter(g=>g.locked).length} locked`;
+
+  if (!shown) grid.innerHTML =
+    `<div style="grid-column:1/-1;text-align:center;color:#9ca3af;padding:40px">
+       No groups match your filter.</div>`;
+}
+
+/* ===============================================================
+   JOIN / LEAVE
+   =============================================================== */
+async function joinGroup(groupId){
+  const s = currentStudent;
+  if (!s) return toast("Sign in first.", "err");
+  if (groupOf(s.index)) return toast("You're already in a group. Leave it first.", "err");
+
+  const g = GROUPS.find(x => x.id === groupId);
+  if (!g) return;
+  if (g.locked)  return toast("This group is locked.", "err");
+  if (g.members.length >= MAX_PER_GROUP) return toast("Group is full (max 5).", "err");
+
+  const newMembers = [...g.members, s.index];
+
+  await db.collection("groups").doc(String(g.id)).set({
+    id: g.id, name: g.name, members: newMembers, locked: g.locked
+  }, {merge:true});
+
+  await db.collection("students").doc(s.index).set({ ...s, group: g.name });
+  currentStudent = {...s, group: g.name};
+
+  // Auto-lock check
+  const fCount = newMembers.map(idx => STUDENTS.find(st => st.index === idx)).filter(st => st && st.sex === "F").length;
+  let shouldLock = false;
+  
+  if (SETTINGS.autoLockMode === "full" && newMembers.length >= MAX_PER_GROUP) shouldLock = true;
+  if (SETTINGS.autoLockMode === "smart" && newMembers.length >= MAX_PER_GROUP && fCount >= MIN_FEMALES) shouldLock = true;
+
+  if (shouldLock) {
+    await db.collection("groups").doc(String(g.id)).set({ locked: true }, {merge:true});
+    toast(`${g.name} is now full and automatically locked 🔒`, "ok");
+  } else {
+    toast(`Joined ${g.name}.`, "ok");
+  }
+
+  renderGroups();
+}
+
+async function leaveGroup(groupId){
+  const s = currentStudent;
+  if (!s) return;
+  const g = GROUPS.find(x => x.id === groupId);
+  if (!g || g.locked) return toast("Cannot leave a locked group.", "err");
+  
+  const newMembers = g.members.filter(i => i !== s.index);
+  await db.collection("groups").doc(String(g.id)).set({ members: newMembers }, {merge:true});
+  await db.collection("students").doc(s.index).set({ ...s, group: null });
+  
+  currentStudent = {...s, group: null};
+  toast(`Left ${g.name}.`, "");
+  renderGroups();
+}
+
+/* ===============================================================
+   ADMIN ACTIONS
+   =============================================================== */
+function tryAdminLogin(){
+  const pass = document.getElementById("adminPass").value;
+  if (pass !== ADMIN_PASSWORD) return toast("Wrong password.", "err");
+  adminUnlocked = true;
+  toast("Admin unlocked.", "ok");
+  route();
+}
+
+function renderAdminStats(){
+  document.getElementById("adminStats").textContent =
+    `${STUDENTS.length} students registered · ${GROUPS.reduce((a,g)=>a+g.members.length,0)} placed · ` +
+    `${GROUPS.filter(g=>g.locked).length} locked groups`;
+}
+
+function buildRows(){
+  return STUDENTS.map(s => {
+    const g = groupOf(s.index);
+    return {
+      name: s.name,
+      index: s.index,
+      sex: s.sex,
+      phone: s.phone,
+      group: g ? g.name : "(unplaced)",
+      group_locked: g ? (g.locked ? "yes" : "no") : ""
+    };
+  });
+}
+
+function download(filename, content, mime){
+  const blob = new Blob([content], {type: mime});
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement("a");
+  a.href = url; a.download = filename; a.click();
+  URL.revokeObjectURL(url);
+}
+
+function exportJSON(){
+  const payload = {
+    exported_at: new Date().toISOString(),
+    total_students: STUDENTS.length,
+    auto_lock_mode: SETTINGS.autoLockMode,
+    students: STUDENTS,
+    groups: GROUPS
+  };
+  download("groupfinder_data.json", JSON.stringify(payload, null, 2), "application/json");
+  toast("JSON downloaded.", "ok");
+}
+
+function exportCSV(){
+  const rows = buildRows();
+  const header = ["Name","Index","Sex","Phone","Group","Locked"];
+  const csv = [header.join(",")]
+    .concat(rows.map(r =>
+      [r.name, r.index, r.sex, r.phone, r.group, r.group_locked]
+        .map(v => `"${String(v).replace(/"/g,'""')}"`).join(",")))
+    .join("\n");
+  download("groupfinder_data.csv", csv, "text/csv");
+  toast("CSV downloaded.", "ok");
+}
+
+function renderPreview(){
+  const rows = buildRows();
+  const head = `<tr><th>Name</th><th>Index</th><th>Sex</th><th>Phone</th><th>Group</th><th>Locked</th></tr>`;
+  const body = rows.length
+    ? rows.map(r =>
+        `<tr><td>${r.name}</td><td>${r.index}</td><td>${r.sex}</td>
+             <td>${r.phone}</td><td>${r.group}</td><td>${r.group_locked}</td></tr>`).join("")
+    : `<tr><td colspan="6" style="text-align:center;color:#9ca3af">No students yet</td></tr>`;
+  document.getElementById("previewBox").innerHTML = `<table>${head}${body}</table>`;
+}
+
+function setAutoLockMode(mode){
+  db.collection("settings").doc(SETTINGS_DOC).set({ autoLockMode: mode }, {merge:true});
+  toast(`Auto-lock mode saved: ${mode}`, "ok");
+}
+
+/* ===============================================================
+   RESET / ARCHIVE LOGIC
+   =============================================================== */
+async function unassignEveryone(){
+  if (!confirm("Remove everyone from their groups? Students stay registered.")) return;
+  for (const g of GROUPS){
+    await db.collection("groups").doc(String(g.id)).set({id:g.id, name:g.name, members:[], locked:false});
+  }
+  for (const s of STUDENTS){
+    await db.collection("students").doc(s.index).set({...s, group:null});
+  }
+  toast("All group assignments cleared.", "ok");
+}
+
+async function archiveAndReset(){
+  if (!confirm("This will download a backup, then DELETE all students and start fresh. Continue?")) return;
+  
+  // 1. Download backup
+  const backup = {
+    archived_at: new Date().toISOString(),
+    students: STUDENTS,
+    groups: GROUPS
+  };
+  download(`archive_${Date.now()}.json`, JSON.stringify(backup, null, 2), "application/json");
+
+  // 2. Wipe students
+  const sSnap = await db.collection("students").get();
+  const batch1 = db.batch();
+  sSnap.docs.forEach(d => batch1.delete(d.ref));
+  await batch1.commit();
+
+  // 3. Wipe groups & reseed
+  const gSnap = await db.collection("groups").get();
+  const batch2 = db.batch();
+  gSnap.docs.forEach(d => batch2.delete(d.ref));
+  await batch2.commit();
+  
+  await seedGroups();
+  toast("Backup downloaded. Database reset for new cohort.", "ok");
+}
+
+async function wipeAndReseed(){
+  if (!confirm("DANGER: This deletes EVERYTHING permanently without downloading a backup. Continue?")) return;
+  if (!confirm("Are you absolutely sure?")) return;
+
+  const sSnap = await db.collection("students").get();
+  const batch1 = db.batch();
+  sSnap.docs.forEach(d => batch1.delete(d.ref));
+  await batch1.commit();
+
+  const gSnap = await db.collection("groups").get();
+  const batch2 = db.batch();
+  gSnap.docs.forEach(d => batch2.delete(d.ref));
+  await batch2.commit();
+  
+  await seedGroups();
+  toast("Database wiped and reseeded.", "ok");
+}
+</script>
+</body>
+</html>
