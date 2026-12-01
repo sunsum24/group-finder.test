@@ -195,9 +195,6 @@ const FORMATS = {
 const MAX_PER_GROUP = 5;
 const MIN_FEMALES   = 2;
 const NUM_GROUPS    = 40;
-const ADMIN_PASSWORD = "admin123";   // ⚠️ CHANGE THIS
-const SETTINGS_DOC  = "appSettings"; 
-
 /* ===============================================================
    INIT FIREBASE + AUTH
    =============================================================== */
@@ -214,8 +211,7 @@ let STUDENTS   = [];
 let GROUPS     = Array.from({length:NUM_GROUPS}, (_,i)=>
                     ({id:i+1, name:`Group ${i+1}`, members:[], locked:false}));
 let SETTINGS   = {autoLockMode:"smart"};
-let currentStudent = null;   
-let adminUnlocked  = false;
+let currentStudent = null;
 
 /* ===============================================================
    HELPERS
