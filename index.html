@@ -18,7 +18,7 @@
          justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
   h1{font-size:1.5rem}
   .who{background:var(--card);padding:8px 14px;border-radius:999px;
-       box-shadow:var(--shadow);font-size:.9rem}
+       box-shadow:var(--shadow);font-size:.9rem; color: var(--muted);}
   .who b{color:var(--brand)}
   .toolbar{max-width:1200px;margin:0 auto 18px;display:flex;gap:10px;
            flex-wrap:wrap;align-items:center}
@@ -83,7 +83,7 @@
 
 <header>
   <h1>👥 Group Finder</h1>
-  <div class="who" id="whoBox">Connecting to database…</div>
+  <div class="who" id="whoBox">Loading…</div>
 </header>
 
 <!-- ============================================================
@@ -95,15 +95,15 @@
     <p class="sub">All fields strictly validated. Name and Index Number must be unique.</p>
 
     <div class="field" id="f-name">
-      <label for="inName">Full Name <span class="hint">(letters &amp; spaces, 10–100 chars)</span></label>
+      <label for="inName">Full Name <span class="hint">(letters &amp; spaces, 9–100 chars)</span></label>
       <input id="inName" placeholder="e.g. Ama Mensah Boateng" autocomplete="off" maxlength="100">
-      <span class="err">Only letters and spaces, 10–100 characters.</span>
+      <span class="err">Only letters and spaces, 9–100 characters.</span>
     </div>
     <div class="field" id="f-index">
-      <label for="inIndex">Index Number <span class="hint">(UEB + 5 digits + 24)</span></label>
+      <label for="inIndex">Index Number <span class="hint">(UEB + 7 digits)</span></label>
       <input id="inIndex" placeholder="e.g. UEB1234524" autocomplete="off"
              maxlength="10" style="text-transform:uppercase">
-      <span class="err">Format: UEB + exactly 5 digits + 24 (e.g. UEB1234524).</span>
+      <span class="err">Format: UEB + exactly 7 digits (e.g. UEB1234524).</span>
     </div>
     <div class="field" id="f-sex">
       <label for="inSex">Sex</label>
@@ -155,7 +155,7 @@
 
 <script>
 /* ===============================================================
-   YOUR FIREBASE CONFIG (Keep this - it connects to your DB)
+   YOUR FIREBASE CONFIG
    =============================================================== */
 const firebaseConfig = {
   apiKey: "AIzaSyBlOAmHKqra-hVbyKv5ezrIsGt4J-LskyM", 
@@ -193,7 +193,7 @@ function toast(msg, type=""){
   try {
     await auth.signInAnonymously();
   } catch(e){
-    document.getElementById("whoBox").textContent = "Auth failed — " + e.message;
+    document.getElementById("whoBox").textContent = "Error connecting";
     console.error(e);
     return;
   }
@@ -242,13 +242,14 @@ function route(){
   if (currentStudent){
     document.getElementById("regScreen").classList.add("hidden");
     document.getElementById("groupScreen").classList.remove("hidden");
+    // Changed this to just show the user's name cleanly
     document.getElementById("whoBox").innerHTML = 
-      `Signed in: <b>${currentStudent.name}</b> (${currentStudent.sex==="F"?"Female":"Male"}) · ${currentStudent.index}`;
+      `Signed in as <b>${currentStudent.name.split(' ')[0]}</b>`; 
     renderGroups();
   } else {
     document.getElementById("regScreen").classList.remove("hidden");
     document.getElementById("groupScreen").classList.add("hidden");
-    document.getElementById("whoBox").textContent = "Not registered";
+    document.getElementById("whoBox").textContent = "Student Portal";
   }
 }
 
@@ -261,7 +262,7 @@ async function registerStudent(){
 
   const FORMATS = {
     name:  /^[A-Za-z][A-Za-z ]{9,99}$/,
-    index: /^UEB\d{5}24$/,
+    index: /^UEB\d{7}$/,
     phone: /^0\d{9}$/,
     sex:   /^[FM]$/
   };
@@ -277,13 +278,13 @@ async function registerStudent(){
   if (!FORMATS.sex.test(sex))     flag("sex");
   if (!FORMATS.phone.test(phone)) flag("phone");
   
-  if (!ok) return toast("Please fix the highlighted fields in red.", "err");
+  if (!ok) return toast("Boosu fix the highlighted fields in red.", "err");
 
   if (STUDENTS.some(s => norm(s.name) === norm(name))){
-    flag("name"); return toast("That name is already registered.", "err");
+    flag("name"); return toast("Charley name is already registered.", "err");
   }
   if (STUDENTS.some(s => s.index === index)){
-    flag("index"); return toast("That index number is already registered.", "err");
+    flag("index"); return toast("Abeg index number is already registered.", "err");
   }
 
   const student = { name, index, sex, phone, group: null, createdAt: Date.now() };
@@ -291,7 +292,7 @@ async function registerStudent(){
   try {
     await db.collection("students").doc(index).set(student);
     currentStudent = student;
-    toast(`Welcome, ${name}! Choose a group below.`, "ok");
+    toast(`Welcome, ${name}! Choose a group now .`, "ok");
     route();
   } catch(e){
     toast("Registration failed: " + e.message, "err");
@@ -303,7 +304,7 @@ async function openReturningLogin(){
   if (!index) return;
   try {
     const snap = await db.collection("students").doc(index).get();
-    if (!snap.exists) return toast("No student found with that index number.", "err");
+    if (!snap.exists) return toast("Abeg no student found with that index number.", "err");
     currentStudent = snap.data();
     toast(`Welcome back, ${currentStudent.name}!`, "ok");
     route();
@@ -357,8 +358,8 @@ function renderGroups(){
 
     let badges = `<span class="badge b-neutral">${g.members.length}/5</span>`;
     badges += enoughF
-      ? `<span class="badge b-ok">✓ ${f}♀</span>`
-      : `<span class="badge b-warn">⚠ needs ${2 - f}♀</span>`;
+      ? `<span class="badge b-ok">✓ ${female}</span>`
+      : `<span class="badge b-warn">⚠ needs ${2 - females}</span>`;
     if (full) badges += `<span class="badge b-bad">Full</span>`;
     if (g.locked) badges += `<span class="badge b-neutral">🔒 Locked</span>`;
 
@@ -409,12 +410,12 @@ function renderGroups(){
 /* JOIN / LEAVE */
 async function joinGroup(groupId){
   const s = currentStudent;
-  if (!s) return toast("Sign in first.", "err");
-  if (groupOf(s.index)) return toast("You're already in a group. Leave it first.", "err");
+  if (!s) return toast("Charley Sign in first.", "err");
+  if (groupOf(s.index)) return toast("Boosu You're already in a group. Leave it first.", "err");
 
   const g = GROUPS.find(x => x.id === groupId);
   if (!g) return;
-  if (g.locked)  return toast("This group is locked.", "err");
+  if (g.locked)  return toast("Chairman,You're late.This group is locked.", "err");
   if (g.members.length >= 5) return toast("Group is full (max 5).", "err");
 
   const newMembers = [...g.members, s.index];
@@ -446,7 +447,7 @@ async function leaveGroup(groupId){
   
   const newMembers = g.members.filter(i => i !== s.index);
   await db.collection("groups").doc(String(g.id)).set({ members: newMembers }, {merge:true});
-  await db.collection("groups").doc(String(g.id)).set({ locked: false }, {merge:true}); // Unlock if someone leaves
+  await db.collection("groups").doc(String(g.id)).set({ locked: false }, {merge:true});
   await db.collection("students").doc(s.index).set({ ...s, group: null });
   
   currentStudent = {...s, group: null};
