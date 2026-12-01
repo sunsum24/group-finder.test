@@ -358,8 +358,8 @@ function renderGroups(){
 
     let badges = `<span class="badge b-neutral">${g.members.length}/5</span>`;
     badges += enoughF
-      ? `<span class="badge b-ok">✓ ${female}</span>`
-      : `<span class="badge b-warn">⚠ needs ${2 - females}</span>`;
+      ? `<span class="badge b-ok">Females ${f}</span>`
+      : `<span class="badge b-warn">⚠ needs Females ${2 - f}</span>`;
     if (full) badges += `<span class="badge b-bad">Full</span>`;
     if (g.locked) badges += `<span class="badge b-neutral">🔒 Locked</span>`;
 
