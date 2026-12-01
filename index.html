@@ -164,62 +164,6 @@
 </div>
 
 <!-- ============================================================
-     ADMIN VIEW (only via #admin)
-     ============================================================ -->
-<div id="adminView" class="admin-wrap hidden">
-  <div id="adminLogin" class="admin-panel" style="max-width:420px;margin:40px auto">
-    <h2>🔒 Admin Access</h2>
-    <p class="sub">Enter the admin password to continue.</p>
-    <div class="field">
-      <input id="adminPass" type="password" placeholder="Admin password"
-             onkeydown="if(event.key==='Enter')tryAdminLogin()">
-    </div>
-    <button class="btn-primary" style="width:100%" onclick="tryAdminLogin()">Unlock</button>
-  </div>
-
-  <div id="adminDash" class="hidden">
-    <div class="admin-panel">
-      <h2>📊 Admin Dashboard <span class="pill live" id="livePill">● live</span></h2>
-      <p class="sub" id="adminStats">—</p>
-      <div class="admin-btns">
-        <button class="btn-ghost" onclick="exportCSV()">⬇ Download CSV</button>
-        <button class="btn-ghost" onclick="exportJSON()">⬇ Download JSON</button>
-        <button class="btn-ghost" onclick="renderPreview()">🔄 Refresh table</button>
-        <button class="btn-ghost" onclick="window.location.hash='register'">👤 Student view</button>
-      </div>
-      
-      <hr style="margin:20px 0; border:0; border-top:1px solid #e5e7eb;">
-      
-      <div class="admin-btns">
-        <button class="btn-ghost" onclick="unassignEveryone()">↩️ Unassign everyone (keep students)</button>
-        <button class="btn-ghost" onclick="archiveAndReset()">📦 Archive & reset (New Cohort)</button>
-        <button class="btn-danger" onclick="wipeAndReseed()">⚠️ Hard Wipe</button>
-      </div>
-
-      <div class="lock-config">
-        <label><b>Auto-lock mode:</b></label>
-        <select id="autoLockMode" style="max-width:280px"
-                onchange="setAutoLockMode(this.value)">
-          <option value="smart">Smart (5 members AND ≥2 females)</option>
-          <option value="full">Simple (lock as soon as 5/5)</option>
-        </select>
-      </div>
-      <div class="link-box">
-        <b>Student link:</b> <span id="studentLink"></span><br>
-        <b>Admin link:</b> <span id="adminLink"></span>
-      </div>
-    </div>
-
-    <div class="admin-panel">
-      <h2>👥 All Registered Students</h2>
-      <div id="previewBox">Loading…</div>
-    </div>
-  </div>
-</div>
-
-<div id="toast"></div>
-
-<!-- ============================================================
      FIREBASE SDK (Using global namespace instead of modules to prevent loading issues)
      ============================================================ -->
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
@@ -367,33 +311,17 @@ function onDataChanged(){
    =============================================================== */
 function route(){
   if (!ready) return;
-  const isAdmin = window.location.hash === "#admin";
-  document.getElementById("studentView").classList.toggle("hidden", isAdmin);
-  document.getElementById("adminView").classList.toggle("hidden", !isAdmin);
-
-  if (isAdmin){
-    document.getElementById("adminLogin").classList.toggle("hidden", adminUnlocked);
-    document.getElementById("adminDash").classList.toggle("hidden", !adminUnlocked);
-    document.getElementById("whoBox").innerHTML = `Admin mode <span class="pill live">● live</span>`;
-    if (adminUnlocked){ renderAdminStats(); renderPreview(); }
-    else document.getElementById("adminPass").value = "";
+  document.getElementById("studentView").classList.remove("hidden");
+  
+  if (currentStudent){
+    document.getElementById("regScreen").classList.add("hidden");
+    document.getElementById("groupScreen").classList.remove("hidden");
+    renderGroups();
   } else {
-    document.getElementById("whoBox").innerHTML = currentStudent
-      ? `Signed in: <b>${currentStudent.name}</b> (${currentStudent.sex==="F"?"Female":"Male"}) · ${currentStudent.index}`
-      : "Not registered";
-    if (currentStudent){
-      document.getElementById("regScreen").classList.add("hidden");
-      document.getElementById("groupScreen").classList.remove("hidden");
-      renderGroups();
-    } else {
-      document.getElementById("regScreen").classList.remove("hidden");
-      document.getElementById("groupScreen").classList.add("hidden");
-    }
+    document.getElementById("regScreen").classList.remove("hidden");
+    document.getElementById("groupScreen").classList.add("hidden");
   }
-  updateLinks();
 }
-window.addEventListener("hashchange", route);
-
 function updateLinks(){
   const base = location.origin + location.pathname;
   const sEl = document.getElementById("studentLink");
@@ -609,144 +537,6 @@ async function leaveGroup(groupId){
   currentStudent = {...s, group: null};
   toast(`Left ${g.name}.`, "");
   renderGroups();
-}
-
-/* ===============================================================
-   ADMIN ACTIONS
-   =============================================================== */
-function tryAdminLogin(){
-  const pass = document.getElementById("adminPass").value;
-  if (pass !== ADMIN_PASSWORD) return toast("Wrong password.", "err");
-  adminUnlocked = true;
-  toast("Admin unlocked.", "ok");
-  route();
-}
-
-function renderAdminStats(){
-  document.getElementById("adminStats").textContent =
-    `${STUDENTS.length} students registered · ${GROUPS.reduce((a,g)=>a+g.members.length,0)} placed · ` +
-    `${GROUPS.filter(g=>g.locked).length} locked groups`;
-}
-
-function buildRows(){
-  return STUDENTS.map(s => {
-    const g = groupOf(s.index);
-    return {
-      name: s.name,
-      index: s.index,
-      sex: s.sex,
-      phone: s.phone,
-      group: g ? g.name : "(unplaced)",
-      group_locked: g ? (g.locked ? "yes" : "no") : ""
-    };
-  });
-}
-
-function download(filename, content, mime){
-  const blob = new Blob([content], {type: mime});
-  const url  = URL.createObjectURL(blob);
-  const a    = document.createElement("a");
-  a.href = url; a.download = filename; a.click();
-  URL.revokeObjectURL(url);
-}
-
-function exportJSON(){
-  const payload = {
-    exported_at: new Date().toISOString(),
-    total_students: STUDENTS.length,
-    auto_lock_mode: SETTINGS.autoLockMode,
-    students: STUDENTS,
-    groups: GROUPS
-  };
-  download("groupfinder_data.json", JSON.stringify(payload, null, 2), "application/json");
-  toast("JSON downloaded.", "ok");
-}
-
-function exportCSV(){
-  const rows = buildRows();
-  const header = ["Name","Index","Sex","Phone","Group","Locked"];
-  const csv = [header.join(",")]
-    .concat(rows.map(r =>
-      [r.name, r.index, r.sex, r.phone, r.group, r.group_locked]
-        .map(v => `"${String(v).replace(/"/g,'""')}"`).join(",")))
-    .join("\n");
-  download("groupfinder_data.csv", csv, "text/csv");
-  toast("CSV downloaded.", "ok");
-}
-
-function renderPreview(){
-  const rows = buildRows();
-  const head = `<tr><th>Name</th><th>Index</th><th>Sex</th><th>Phone</th><th>Group</th><th>Locked</th></tr>`;
-  const body = rows.length
-    ? rows.map(r =>
-        `<tr><td>${r.name}</td><td>${r.index}</td><td>${r.sex}</td>
-             <td>${r.phone}</td><td>${r.group}</td><td>${r.group_locked}</td></tr>`).join("")
-    : `<tr><td colspan="6" style="text-align:center;color:#9ca3af">No students yet</td></tr>`;
-  document.getElementById("previewBox").innerHTML = `<table>${head}${body}</table>`;
-}
-
-function setAutoLockMode(mode){
-  db.collection("settings").doc(SETTINGS_DOC).set({ autoLockMode: mode }, {merge:true});
-  toast(`Auto-lock mode saved: ${mode}`, "ok");
-}
-
-/* ===============================================================
-   RESET / ARCHIVE LOGIC
-   =============================================================== */
-async function unassignEveryone(){
-  if (!confirm("Remove everyone from their groups? Students stay registered.")) return;
-  for (const g of GROUPS){
-    await db.collection("groups").doc(String(g.id)).set({id:g.id, name:g.name, members:[], locked:false});
-  }
-  for (const s of STUDENTS){
-    await db.collection("students").doc(s.index).set({...s, group:null});
-  }
-  toast("All group assignments cleared.", "ok");
-}
-
-async function archiveAndReset(){
-  if (!confirm("This will download a backup, then DELETE all students and start fresh. Continue?")) return;
-  
-  // 1. Download backup
-  const backup = {
-    archived_at: new Date().toISOString(),
-    students: STUDENTS,
-    groups: GROUPS
-  };
-  download(`archive_${Date.now()}.json`, JSON.stringify(backup, null, 2), "application/json");
-
-  // 2. Wipe students
-  const sSnap = await db.collection("students").get();
-  const batch1 = db.batch();
-  sSnap.docs.forEach(d => batch1.delete(d.ref));
-  await batch1.commit();
-
-  // 3. Wipe groups & reseed
-  const gSnap = await db.collection("groups").get();
-  const batch2 = db.batch();
-  gSnap.docs.forEach(d => batch2.delete(d.ref));
-  await batch2.commit();
-  
-  await seedGroups();
-  toast("Backup downloaded. Database reset for new cohort.", "ok");
-}
-
-async function wipeAndReseed(){
-  if (!confirm("DANGER: This deletes EVERYTHING permanently without downloading a backup. Continue?")) return;
-  if (!confirm("Are you absolutely sure?")) return;
-
-  const sSnap = await db.collection("students").get();
-  const batch1 = db.batch();
-  sSnap.docs.forEach(d => batch1.delete(d.ref));
-  await batch1.commit();
-
-  const gSnap = await db.collection("groups").get();
-  const batch2 = db.batch();
-  gSnap.docs.forEach(d => batch2.delete(d.ref));
-  await batch2.commit();
-  
-  await seedGroups();
-  toast("Database wiped and reseeded.", "ok");
 }
 </script>
 </body>
