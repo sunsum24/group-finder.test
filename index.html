@@ -325,7 +325,7 @@ function signOut(){
 
 function renderGroups(){
   const grid  = document.getElementById("grid");
-  if (!grid) return; // Safety check
+  if (!grid) return; 
   
   const q     = norm(document.getElementById("searchBox").value);
   const filter= document.getElementById("filterBox").value;
@@ -335,7 +335,6 @@ function renderGroups(){
   let shown = 0;
 
   GROUPS.forEach(g => {
-    // Safety check for missing member arrays
     if (!Array.isArray(g.members)) g.members = [];
 
     const members = g.members
@@ -449,8 +448,12 @@ async function joinGroup(groupId){
 
   const newMembers = [...g.members, s.index];
 
+  // SAFETY CHECK: If the group was deleted, recreate it!
   await db.collection("groups").doc(String(g.id)).set({
-    id: g.id, name: g.name, members: newMembers, locked: g.locked
+    id: g.id, 
+    name: g.name, 
+    members: newMembers, 
+    locked: g.locked || false
   }, {merge:true});
 
   await db.collection("students").doc(s.index).set({ ...s, group: g.name });
