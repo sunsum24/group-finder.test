@@ -210,7 +210,13 @@ function toast(msg, type=""){
     snap.docs.forEach(d => { map[d.id] = d.data(); });
     GROUPS = Array.from({length:40}, (_,i) => {
       const id = String(i+1);
-      return map[id] || {id:i+1, name:`Group ${i+1}`, members:[], locked:false};
+      const docData = map[id] || {};
+      return {
+        id: i+1,
+        name: docData.name || `Group ${i+1}`,
+        members: Array.isArray(docData.members) ? docData.members : [],
+        locked: docData.locked || false
+      };
     });
     onDataChanged();
   });
@@ -367,14 +373,12 @@ function renderGroups(){
     // Badges
     let badges = `<span class="badge b-neutral">${g.members.length}/5</span>`;
     
-    // Female Badge
     if (f >= 2) {
         badges += `<span class="badge b-ok">Females: ${f}</span>`;
     } else {
         badges += `<span class="badge b-warn">Needs Females: ${2 - f}</span>`;
     }
     
-    // Male Badge
     if (m >= 2) {
         badges += `<span class="badge b-ok">Males: ${m}</span>`;
     } else {
