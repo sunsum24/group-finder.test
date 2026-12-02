@@ -152,9 +152,6 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 
 <script>
-/* ===============================================================
-   YOUR FIREBASE CONFIG
-   =============================================================== */
 const firebaseConfig = {
   apiKey: "AIzaSyBlOAmHKqra-hVbyKv5ezrIsGt4J-LskyM", 
   authDomain: "group-finder-ee3da.firebaseapp.com",
@@ -174,7 +171,6 @@ let GROUPS = Array.from({length:40}, (_,i)=>
                     ({id:i+1, name:`Group ${i+1}`, members:[], locked:false}));
 let currentStudent = null;   
 
-/* HELPERS */
 const norm = s => (s || "").trim().toLowerCase();
 const groupOf = index => GROUPS.find(g => g.members.includes(index)) || null;
 
@@ -186,7 +182,6 @@ function toast(msg, type=""){
   el._t = setTimeout(() => el.className = "", 3000);
 }
 
-/* BOOTSTRAP */
 (async function boot(){
   try {
     await auth.signInAnonymously();
@@ -238,7 +233,6 @@ function onDataChanged(){
   if (currentStudent) renderGroups();
 }
 
-/* ROUTING */
 function route(){
   if (!ready) return;
   document.getElementById("studentView").classList.remove("hidden");
@@ -256,7 +250,6 @@ function route(){
   }
 }
 
-/* REGISTRATION */
 async function registerStudent(){
   const name  = document.getElementById("inName").value.trim();
   const index = document.getElementById("inIndex").value.trim().toUpperCase();
@@ -281,7 +274,6 @@ async function registerStudent(){
   if (!FORMATS.sex.test(sex))     flag("sex");
   if (!FORMATS.phone.test(phone)) flag("phone");
   
-  // Prevent all zeros in phone
   if (phone === "0000000000") {
     document.getElementById("f-phone").classList.add("invalid");
     return toast("Phone number cannot be all zeros.", "err");
@@ -331,9 +323,10 @@ function signOut(){
   route();
 }
 
-/* GROUP RENDERING */
 function renderGroups(){
   const grid  = document.getElementById("grid");
+  if (!grid) return; // Safety check
+  
   const q     = norm(document.getElementById("searchBox").value);
   const filter= document.getElementById("filterBox").value;
   grid.innerHTML = "";
@@ -342,6 +335,9 @@ function renderGroups(){
   let shown = 0;
 
   GROUPS.forEach(g => {
+    // Safety check for missing member arrays
+    if (!Array.isArray(g.members)) g.members = [];
+
     const members = g.members
       .map(idx => STUDENTS.find(s => s.index === idx))
       .filter(Boolean);
@@ -353,9 +349,8 @@ function renderGroups(){
     const isBalanced = enoughF && enoughM;
     const mine = myGroup && myGroup.id === g.id;
 
-    // Search & Filters
     if (q){
-      const hay = (g.name + " " + members.map(m => m.name + " " + m.index).join(" ")).toLowerCase();
+      const hay = (g.name + " " + members.map(m => m?.name + " " + m?.index).join(" ")).toLowerCase();
       if (!hay.includes(q)) return;
     }
     if (filter === "space" && (full || g.locked)) return;
@@ -370,7 +365,6 @@ function renderGroups(){
     if (full) status = "full";
     else if (isBalanced && g.members.length > 0) status = "ok";
 
-    // Badges
     let badges = `<span class="badge b-neutral">${g.members.length}/5</span>`;
     
     if (f >= 2) {
@@ -388,16 +382,14 @@ function renderGroups(){
     if (full) badges += `<span class="badge b-bad">Full</span>`;
     if (g.locked) badges += `<span class="badge b-neutral">🔒 Locked</span>`;
 
-    // Member List
     const memberList = members.length
       ? members.map(mem => `
           <li>
-            <span>${mem.name} <small style="color:#9ca3af">(${mem.index})</small></span>
-            <span class="g g-${mem.sex}">${mem.sex}</span>
+            <span>${mem?.name || 'Unknown'} <small style="color:#9ca3af">(${mem?.index || 'N/A'})</small></span>
+            <span class="g g-${mem?.sex || 'M'}">${mem?.sex || '?'}</span>
           </li>`).join("")
       : `<li style="color:#9ca3af">No members yet</li>`;
 
-    // Action Buttons
     let actionHTML = "";
     if (mine && !g.locked){
       actionHTML = `<button class="btn-danger" onclick="leaveGroup(${g.id})">Leave</button>`;
@@ -434,7 +426,6 @@ function renderGroups(){
        No groups match your filter.</div>`;
 }
 
-/* JOIN / LEAVE */
 async function joinGroup(groupId){
   const s = currentStudent;
   if (!s) return toast("Sign in first.", "err");
@@ -445,7 +436,6 @@ async function joinGroup(groupId){
   if (g.locked)  return toast("This group is locked.", "err");
   if (g.members.length >= 5) return toast("Group is full (max 5).", "err");
 
-  // Gender Balance Check
   const members = g.members.map(idx => STUDENTS.find(st => st.index === idx)).filter(Boolean);
   const fCount = members.filter(st => st.sex === "F").length;
   const mCount = members.filter(st => st.sex === "M").length;
@@ -466,7 +456,6 @@ async function joinGroup(groupId){
   await db.collection("students").doc(s.index).set({ ...s, group: g.name });
   currentStudent = {...s, group: g.name};
 
-  // Auto-lock check (Smart Mode: 5 members AND >=2 females AND >=2 males)
   const newF = s.sex === "F" ? fCount + 1 : fCount;
   const newM = s.sex === "M" ? mCount + 1 : mCount;
   
