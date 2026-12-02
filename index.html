@@ -86,9 +86,6 @@
   <div class="who" id="whoBox">Loading…</div>
 </header>
 
-<!-- ============================================================
-     STUDENT VIEW ONLY
-     ============================================================ -->
 <div id="studentView" class="hidden">
   <div id="regScreen" class="reg-wrap">
     <h2>Student Registration</h2>
@@ -118,7 +115,7 @@
       <label for="inPhone">Phone Number <span class="hint">(10 digits, starts with 0)</span></label>
       <input id="inPhone" placeholder="e.g. 0244123456" autocomplete="off"
              inputmode="numeric" maxlength="10">
-      <span class="err">Exactly 10 digits, starting with 0.</span>
+      <span class="err">Exactly 10 digits, starting with 0. Cannot be all zeros.</span>
     </div>
     <button class="btn-primary" style="width:100%" onclick="registerStudent()">
       Register &amp; Continue
@@ -135,7 +132,8 @@
       <select id="filterBox" onchange="renderGroups()" style="max-width:200px">
         <option value="all">All groups</option>
         <option value="space">Has space</option>
-        <option value="needf">Needs females</option>
+        <option value="needf">Needs Females</option>
+        <option value="needm">Needs Males</option>
         <option value="ready">Ready to lock</option>
         <option value="mine">My group</option>
       </select>
@@ -185,7 +183,7 @@ function toast(msg, type=""){
   el.textContent = msg;
   el.className = "show " + type;
   clearTimeout(el._t);
-  el._t = setTimeout(() => el.className = "", 2800);
+  el._t = setTimeout(() => el.className = "", 3000);
 }
 
 /* BOOTSTRAP */
@@ -242,7 +240,6 @@ function route(){
   if (currentStudent){
     document.getElementById("regScreen").classList.add("hidden");
     document.getElementById("groupScreen").classList.remove("hidden");
-    // Changed this to just show the user's name cleanly
     document.getElementById("whoBox").innerHTML = 
       `Signed in as <b>${currentStudent.name.split(' ')[0]}</b>`; 
     renderGroups();
@@ -261,7 +258,7 @@ async function registerStudent(){
   const phone = document.getElementById("inPhone").value.trim();
 
   const FORMATS = {
-    name:  /^[A-Za-z][A-Za-z ]{9,99}$/,
+    name:  /^[A-Za-z][A-Za-z ]{8,99}$/,
     index: /^UEB\d{7}$/,
     phone: /^0\d{9}$/,
     sex:   /^[FM]$/
@@ -278,13 +275,19 @@ async function registerStudent(){
   if (!FORMATS.sex.test(sex))     flag("sex");
   if (!FORMATS.phone.test(phone)) flag("phone");
   
-  if (!ok) return toast("Boosu fix the highlighted fields in red.", "err");
+  // Prevent all zeros in phone
+  if (phone === "0000000000") {
+    document.getElementById("f-phone").classList.add("invalid");
+    return toast("Phone number cannot be all zeros.", "err");
+  }
+
+  if (!ok) return toast("Please fix the highlighted fields in red.", "err");
 
   if (STUDENTS.some(s => norm(s.name) === norm(name))){
-    flag("name"); return toast("Charley name is already registered.", "err");
+    flag("name"); return toast("That name is already registered.", "err");
   }
   if (STUDENTS.some(s => s.index === index)){
-    flag("index"); return toast("Abeg index number is already registered.", "err");
+    flag("index"); return toast("That index number is already registered.", "err");
   }
 
   const student = { name, index, sex, phone, group: null, createdAt: Date.now() };
@@ -292,7 +295,7 @@ async function registerStudent(){
   try {
     await db.collection("students").doc(index).set(student);
     currentStudent = student;
-    toast(`Welcome, ${name}! Choose a group now .`, "ok");
+    toast(`Welcome, ${name}! Choose a group below.`, "ok");
     route();
   } catch(e){
     toast("Registration failed: " + e.message, "err");
@@ -304,7 +307,7 @@ async function openReturningLogin(){
   if (!index) return;
   try {
     const snap = await db.collection("students").doc(index).get();
-    if (!snap.exists) return toast("Abeg no student found with that index number.", "err");
+    if (!snap.exists) return toast("No student found with that index number.", "err");
     currentStudent = snap.data();
     toast(`Welcome back, ${currentStudent.name}!`, "ok");
     route();
@@ -337,40 +340,60 @@ function renderGroups(){
       .map(idx => STUDENTS.find(s => s.index === idx))
       .filter(Boolean);
     const f = members.filter(s => s.sex === "F").length;
+    const m = members.filter(s => s.sex === "M").length;
     const full = g.members.length >= 5;
     const enoughF = f >= 2;
+    const enoughM = m >= 2;
+    const isBalanced = enoughF && enoughM;
     const mine = myGroup && myGroup.id === g.id;
 
+    // Search & Filters
     if (q){
       const hay = (g.name + " " + members.map(m => m.name + " " + m.index).join(" ")).toLowerCase();
       if (!hay.includes(q)) return;
     }
     if (filter === "space" && (full || g.locked)) return;
     if (filter === "needf" && enoughF) return;
-    if (filter === "ready" && !(enoughF && !full)) return;
+    if (filter === "needm" && enoughM) return;
+    if (filter === "ready" && !(isBalanced && !full)) return;
     if (filter === "mine" && !mine) return;
 
     shown++;
 
     let status = "warn";
     if (full) status = "full";
-    else if (enoughF && g.members.length > 0) status = "ok";
+    else if (isBalanced && g.members.length > 0) status = "ok";
 
+    // Badges
     let badges = `<span class="badge b-neutral">${g.members.length}/5</span>`;
-    badges += enoughF
-      ? `<span class="badge b-ok">Females ${f}</span>`
-      : `<span class="badge b-warn">⚠ needs Females ${2 - f}</span>`;
+    
+    // Female Badge
+    if (f >= 2) {
+        badges += `<span class="badge b-ok">Females: ${f}</span>`;
+    } else {
+        badges += `<span class="badge b-warn">Needs Females: ${2 - f}</span>`;
+    }
+    
+    // Male Badge
+    if (m >= 2) {
+        badges += `<span class="badge b-ok">Males: ${m}</span>`;
+    } else {
+        badges += `<span class="badge b-warn">Needs Males: ${2 - m}</span>`;
+    }
+
     if (full) badges += `<span class="badge b-bad">Full</span>`;
     if (g.locked) badges += `<span class="badge b-neutral">🔒 Locked</span>`;
 
+    // Member List
     const memberList = members.length
-      ? members.map(m => `
+      ? members.map(mem => `
           <li>
-            <span>${m.name} <small style="color:#9ca3af">(${m.index})</small></span>
-            <span class="g g-${m.sex}">${m.sex}</span>
+            <span>${mem.name} <small style="color:#9ca3af">(${mem.index})</small></span>
+            <span class="g g-${mem.sex}">${mem.sex}</span>
           </li>`).join("")
       : `<li style="color:#9ca3af">No members yet</li>`;
 
+    // Action Buttons
     let actionHTML = "";
     if (mine && !g.locked){
       actionHTML = `<button class="btn-danger" onclick="leaveGroup(${g.id})">Leave</button>`;
@@ -410,13 +433,25 @@ function renderGroups(){
 /* JOIN / LEAVE */
 async function joinGroup(groupId){
   const s = currentStudent;
-  if (!s) return toast("Charley Sign in first.", "err");
-  if (groupOf(s.index)) return toast("Boosu You're already in a group. Leave it first.", "err");
+  if (!s) return toast("Sign in first.", "err");
+  if (groupOf(s.index)) return toast("You're already in a group. Leave it first.", "err");
 
   const g = GROUPS.find(x => x.id === groupId);
   if (!g) return;
-  if (g.locked)  return toast("Chairman,You're late.This group is locked.", "err");
+  if (g.locked)  return toast("This group is locked.", "err");
   if (g.members.length >= 5) return toast("Group is full (max 5).", "err");
+
+  // Gender Balance Check
+  const members = g.members.map(idx => STUDENTS.find(st => st.index === idx)).filter(Boolean);
+  const fCount = members.filter(st => st.sex === "F").length;
+  const mCount = members.filter(st => st.sex === "M").length;
+
+  if (s.sex === "F" && fCount >= 3) {
+    return toast("This group already has 3 females. Please join another group.", "err");
+  }
+  if (s.sex === "M" && mCount >= 3) {
+    return toast("This group already has 3 males. Please join another group.", "err");
+  }
 
   const newMembers = [...g.members, s.index];
 
@@ -427,9 +462,11 @@ async function joinGroup(groupId){
   await db.collection("students").doc(s.index).set({ ...s, group: g.name });
   currentStudent = {...s, group: g.name};
 
-  // Auto-lock check (Smart Mode: 5 members AND >=2 females)
-  const fCount = newMembers.map(idx => STUDENTS.find(st => st.index === idx)).filter(st => st && st.sex === "F").length;
-  if (newMembers.length >= 5 && fCount >= 2) {
+  // Auto-lock check (Smart Mode: 5 members AND >=2 females AND >=2 males)
+  const newF = s.sex === "F" ? fCount + 1 : fCount;
+  const newM = s.sex === "M" ? mCount + 1 : mCount;
+  
+  if (newMembers.length >= 5 && newF >= 2 && newM >= 2) {
     await db.collection("groups").doc(String(g.id)).set({ locked: true }, {merge:true});
     toast(`${g.name} is now full and automatically locked 🔒`, "ok");
   } else {
