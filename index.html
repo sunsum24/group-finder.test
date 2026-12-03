@@ -6,9 +6,9 @@
 <title>Group Finder</title>
 <style>
   :root{
-    --bg:#f4f6fb; --card:#fff; --ink:#1f2937; --muted:#6b7280;
-    --brand:#4f46e5; --brand-dark:#4338ca;
-    --ok:#10b981; --warn:#f59e0b; --bad:#ef4444;
+    --bg:#9bcf9f; --card:#f1f1f1; --ink:#000000; --muted:#000000;
+    --brand:#819c6f; --brand-dark:#710ca0;
+    --ok:#0ab320; --warn:#ca9248; --bad:#ee1919;
     --radius:14px; --shadow:0 4px 18px rgba(0,0,0,.08);
   }
   *{box-sizing:border-box;margin:0;padding:0}
@@ -28,10 +28,10 @@
   button{font:inherit;cursor:pointer;border:none;border-radius:10px;
          padding:10px 16px;font-weight:600;transition:.15s}
   button:disabled{cursor:not-allowed;opacity:.45}
-  .btn-primary{background:var(--brand);color:#fff}
+  .btn-primary{background:var(--brand);color:#ffffff}
   .btn-primary:hover:not(:disabled){background:var(--brand-dark)}
-  .btn-ghost{background:#e5e7eb;color:var(--ink)}
-  .btn-danger{background:var(--bad);color:#fff}
+  .btn-ghost{background:#e4cece;color:var(--ink)}
+  .btn-danger{background:var(--bad);color:#ffffff}
 
   .reg-wrap{max-width:520px;margin:40px auto;background:var(--card);
             padding:28px;border-radius:var(--radius);box-shadow:var(--shadow)}
@@ -39,7 +39,7 @@
   .reg-wrap p.sub{color:var(--muted);font-size:.9rem;margin-bottom:18px}
   .field{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
   .field label{font-size:.85rem;font-weight:600;color:var(--muted)}
-  .field label .hint{font-weight:400;color:#9ca3af;font-size:.78rem}
+  .field label .hint{font-weight:400;color:#201e1e;font-size:.78rem}
   .field .err{color:var(--bad);font-size:.78rem;display:none}
   .field.invalid input,.field.invalid select{border-color:var(--bad); background-color: #fef2f2;}
   .field.invalid .err{display:block}
@@ -57,16 +57,16 @@
   .card h3{font-size:1.05rem}
   .badges{display:flex;gap:6px;flex-wrap:wrap}
   .badge{font-size:.72rem;padding:3px 9px;border-radius:999px;font-weight:700}
-  .b-ok{background:#d1fae5;color:#065f46}
-  .b-warn{background:#fef3c7;color:#92400e}
-  .b-bad{background:#fee2e2;color:#991b1b}
-  .b-neutral{background:#e5e7eb;color:#374151}
+  .b-ok{background:#defa7a9c;color:#969476}
+  .b-warn{background:#fef3c7;color:#000000}
+  .b-bad{background:#fee2e2;color:#0f0f0f}
+  .b-neutral{background:#340094;color:#ffffff}
   .members{list-style:none;font-size:.85rem;display:flex;flex-direction:column;gap:3px;
            max-height:120px;overflow-y:auto}
   .members li{display:flex;justify-content:space-between;color:var(--muted)}
   .members li .g{font-weight:700}
-  .g-F{color:#db2777}
-  .g-M{color:#2563eb}
+  .g-F{color:#ecb34a}
+  .g-M{color:#d87c03}
   .card-actions{margin-top:auto;display:flex;gap:8px}
   .card-actions button{flex:1;padding:9px}
   #toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(120%);
@@ -82,8 +82,8 @@
 <body>
 
 <header>
-  <h1>👥 Group Finder</h1>
-  <div class="who" id="whoBox">Loading…</div>
+  <h1> Group Finder</h1>
+  <div class="who" id="whoBox">Please wait...</div>
 </header>
 
 <div id="studentView" class="hidden">
@@ -127,7 +127,7 @@
 
   <div id="groupScreen" class="hidden">
     <div class="toolbar">
-      <input id="searchBox" placeholder="🔍 Search group or member…"
+      <input id="searchBox" placeholder=" Search group or member…"
              oninput="renderGroups()" style="flex:1;min-width:200px">
       <select id="filterBox" onchange="renderGroups()" style="max-width:200px">
         <option value="all">All groups</option>
@@ -197,15 +197,18 @@ function toast(msg, type=""){
   });
 
   db.collection("groups").onSnapshot(snap => {
-    if (snap.empty){
-      seedGroups();
-      return;
-    }
     const map = {};
     snap.docs.forEach(d => { map[d.id] = d.data(); });
+    
     GROUPS = Array.from({length:40}, (_,i) => {
       const id = String(i+1);
-      const docData = map[id] || {};
+      const docData = map[id];
+      
+      if (!docData) {
+        db.collection("groups").doc(id).set({id:i+1, name:`Group ${i+1}`, members:[], locked:false});
+        return {id:i+1, name:`Group ${i+1}`, members:[], locked:false};
+      }
+      
       return {
         id: i+1,
         name: docData.name || `Group ${i+1}`,
@@ -220,17 +223,17 @@ function toast(msg, type=""){
   route();
 })();
 
-async function seedGroups(){
-  const batch = db.batch();
-  for (let i = 1; i <= 40; i++){
-    batch.set(db.collection("groups").doc(String(i)),
-      {id:i, name:`Group ${i}`, members:[], locked:false});
-  }
-  await batch.commit();
-}
-
 function onDataChanged(){
-  if (currentStudent) renderGroups();
+  if (currentStudent) {
+    // Update current student's group data from the fresh list
+    const myGroup = groupOf(currentStudent.index);
+    if (myGroup) {
+      currentStudent.group = myGroup.name;
+    } else {
+      currentStudent.group = null;
+    }
+    renderGroups();
+  }
 }
 
 function route(){
@@ -393,7 +396,7 @@ function renderGroups(){
     if (mine && !g.locked){
       actionHTML = `<button class="btn-danger" onclick="leaveGroup(${g.id})">Leave</button>`;
     } else if (mine && g.locked){
-      actionHTML = `<button class="btn-ghost" disabled>🔒 Locked — you're in</button>`;
+      actionHTML = `<button class="btn-ghost" disabled> Locked — you're in</button>`;
     } else if (myGroup){
       actionHTML = `<button class="btn-ghost" disabled>In ${myGroup.name}</button>`;
     } else if (g.locked){
@@ -407,7 +410,7 @@ function renderGroups(){
     const card = document.createElement("div");
     card.className = `card ${status} ${mine ? "mine" : ""}`;
     card.innerHTML = `
-      <h3>${g.name} ${mine ? "⭐" : ""}</h3>
+      <h3>${g.name} ${mine ? "" : ""}</h3>
       <div class="badges">${badges}</div>
       <ul class="members">${memberList}</ul>
       <div class="card-actions">${actionHTML}</div>
@@ -448,28 +451,41 @@ async function joinGroup(groupId){
 
   const newMembers = [...g.members, s.index];
 
-  // SAFETY CHECK: If the group was deleted, recreate it!
-  await db.collection("groups").doc(String(g.id)).set({
-    id: g.id, 
-    name: g.name, 
-    members: newMembers, 
-    locked: g.locked || false
-  }, {merge:true});
+  // Show loading toast
+  toast("Joined group...", "");
 
-  await db.collection("students").doc(s.index).set({ ...s, group: g.name });
-  currentStudent = {...s, group: g.name};
+  try {
+    // Update group
+    await db.collection("groups").doc(String(g.id)).set({
+      id: g.id, name: g.name, members: newMembers, locked: g.locked
+    }, {merge:true});
 
-  const newF = s.sex === "F" ? fCount + 1 : fCount;
-  const newM = s.sex === "M" ? mCount + 1 : mCount;
-  
-  if (newMembers.length >= 5 && newF >= 2 && newM >= 2) {
-    await db.collection("groups").doc(String(g.id)).set({ locked: true }, {merge:true});
-    toast(`${g.name} is now full and automatically locked 🔒`, "ok");
-  } else {
-    toast(`Joined ${g.name}.`, "ok");
+    // Update student
+    await db.collection("students").doc(s.index).set({ ...s, group: g.name });
+    
+    // Update local state immediately to avoid flickering
+    currentStudent = {...s, group: g.name};
+    g.members = newMembers;
+
+    const newF = s.sex === "F" ? fCount + 1 : fCount;
+    const newM = s.sex === "M" ? mCount + 1 : mCount;
+    
+    if (newMembers.length >= 5 && newF >= 2 && newM >= 2) {
+      await db.collection("groups").doc(String(g.id)).set({ locked: true }, {merge:true});
+      toast(`${g.name} is now full and automatically locked `, "ok");
+    } else {
+      toast(`Joined ${g.name}.`, "ok");
+    }
+
+    renderGroups();
+  } catch(e) {
+    toast("Failed to join group: " + e.message, "err");
+    console.error(e);
+    // Force a sync to get the real state
+    const snap = await db.collection("students").doc(s.index).get();
+    if(snap.exists) currentStudent = snap.data();
+    renderGroups();
   }
-
-  renderGroups();
 }
 
 async function leaveGroup(groupId){
@@ -478,14 +494,22 @@ async function leaveGroup(groupId){
   const g = GROUPS.find(x => x.id === groupId);
   if (!g || g.locked) return toast("Cannot leave a locked group.", "err");
   
-  const newMembers = g.members.filter(i => i !== s.index);
-  await db.collection("groups").doc(String(g.id)).set({ members: newMembers }, {merge:true});
-  await db.collection("groups").doc(String(g.id)).set({ locked: false }, {merge:true});
-  await db.collection("students").doc(s.index).set({ ...s, group: null });
-  
-  currentStudent = {...s, group: null};
-  toast(`Left ${g.name}.`, "");
-  renderGroups();
+  toast("Left group...", "");
+
+  try {
+    const newMembers = g.members.filter(i => i !== s.index);
+    await db.collection("groups").doc(String(g.id)).set({ members: newMembers }, {merge:true});
+    await db.collection("groups").doc(String(g.id)).set({ locked: false }, {merge:true});
+    await db.collection("students").doc(s.index).set({ ...s, group: null });
+    
+    currentStudent = {...s, group: null};
+    g.members = newMembers;
+    
+    toast(`Left ${g.name}.`, "");
+    renderGroups();
+  } catch(e) {
+    toast("Failed to leave group: " + e.message, "err");
+  }
 }
 </script>
 </body>
