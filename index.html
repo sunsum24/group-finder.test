@@ -141,7 +141,6 @@ let STUDENTS = [];
 let GROUPS = Array.from({length:40}, (_,i)=>({id:i+1, name:`Group ${i+1}`, members:[], locked:false}));
 let currentStudent = null;
 let groupsReady = false;
-let renderScheduled = false;
 
 const norm = s => (s || "").trim().toLowerCase();
 const groupOf = index => GROUPS.find(g => g.members.includes(index)) || null;
@@ -152,16 +151,6 @@ function toast(msg, type=""){
   el.className = "show " + type;
   clearTimeout(el._t);
   el._t = setTimeout(() => el.className = "", 3000);
-}
-
-// Coalesce renders — only re-render once per animation frame
-function scheduleRender(){
-  if (renderScheduled) return;
-  renderScheduled = true;
-  requestAnimationFrame(() => {
-    renderScheduled = false;
-    renderGroups();
-  });
 }
 
 function showRegScreen(){
@@ -182,8 +171,32 @@ function showGroupScreen(){
   renderGroups();
 }
 
+// Fetch data manually to save reads
+async function loadData() {
+  const [studentsSnap, groupsSnap] = await Promise.all([
+    db.collection("students").get(),
+    db.collection("groups").get()
+  ]);
+
+  STUDENTS = studentsSnap.docs.map(d => d.data());
+  
+  const map = {};
+  groupsSnap.docs.forEach(d => { map[d.id] = d.data(); });
+  
+  GROUPS = Array.from({length:40}, (_,i) => {
+    const id = String(i+1);
+    const docData = map[id];
+    if (!docData) return {id:i+1, name:`Group ${i+1}`, members:[], locked:false};
+    return {
+      id: i+1,
+      name: docData.name || `Group ${i+1}`,
+      members: Array.isArray(docData.members) ? docData.members : [],
+      locked: !!docData.locked
+    };
+  });
+}
+
 (async function boot(){
-  // 1. Sign in FIRST — writes require auth
   try {
     await auth.signInAnonymously();
   } catch(e){
@@ -192,49 +205,22 @@ function showGroupScreen(){
     return;
   }
 
-  // 2. Ensure all 40 group docs exist (single batch, awaited, before any listener)
   try {
     const batch = db.batch();
     for (let i = 1; i <= 40; i++){
       batch.set(
         db.collection("groups").doc(String(i)),
         { id: i, name: `Group ${i}`, members: [], locked: false },
-        { merge: true }   // don't overwrite existing members/locked
+        { merge: true }
       );
     }
     await batch.commit();
     groupsReady = true;
   } catch(e){
     console.error("Could not create group docs:", e);
-    // Continue anyway — listeners below will show whatever exists
   }
 
-  // 3. Now attach live listeners
-  db.collection("students").onSnapshot(snap => {
-    STUDENTS = snap.docs.map(d => d.data());
-    if (currentStudent) scheduleRender();
-  }, err => console.error("students:", err));
-
-  db.collection("groups").onSnapshot(snap => {
-    const map = {};
-    snap.docs.forEach(d => { map[d.id] = d.data(); });
-
-    GROUPS = Array.from({length:40}, (_,i) => {
-      const id = String(i+1);
-      const docData = map[id];
-      if (!docData) return {id:i+1, name:`Group ${i+1}`, members:[], locked:false};
-      return {
-        id: i+1,
-        name: docData.name || `Group ${i+1}`,
-        members: Array.isArray(docData.members) ? docData.members : [],
-        locked: !!docData.locked
-      };
-    });
-
-    if (currentStudent) scheduleRender();
-  }, err => console.error("groups:", err));
-
-  // 4. Show registration page
+  await loadData(); // Fetch data once
   showRegScreen();
 })();
 
@@ -264,6 +250,7 @@ async function registerStudent(){
 
   try {
     await db.collection("students").doc(index).set(student);
+    await loadData(); // Refresh data
     currentStudent = student;
     toast(`Welcome, ${name}! Choose a group now.`, "ok");
     showGroupScreen();
@@ -279,6 +266,7 @@ async function openReturningLogin(){
   try {
     const snap = await db.collection("students").doc(index).get();
     if (!snap.exists) return toast("Abeg no student found with that index number.", "err");
+    await loadData(); // Refresh data
     currentStudent = snap.data();
     toast(`Welcome back, ${currentStudent.name}!`, "ok");
     showGroupScreen();
@@ -402,7 +390,6 @@ async function joinGroup(groupId){
     await db.runTransaction(async (tx) => {
       const snap = await tx.get(groupRef);
 
-      // If the doc somehow doesn't exist yet, create it from the local defaults
       const base = snap.exists ? snap.data() : { id: groupId, name: `Group ${groupId}`, members: [], locked: false };
       const cur = Array.isArray(base.members) ? base.members : [];
 
@@ -421,7 +408,6 @@ async function joinGroup(groupId){
       const newM = s.sex === "M" ? mm + 1 : mm;
       const shouldLock = updated.length >= 5 && newF >= 2 && newM >= 2;
 
-      // tx.set instead of tx.update so a missing doc is created in the same atomic write
       tx.set(groupRef, {
         id: groupId,
         name: base.name || `Group ${groupId}`,
@@ -431,9 +417,10 @@ async function joinGroup(groupId){
     });
 
     await db.collection("students").doc(s.index).set({ ...s, group: groupId.toString() }, { merge: true });
+    await loadData(); // Refresh data
     currentStudent = { ...s, group: groupId.toString() };
     toast(`Joined Group ${groupId}.`, "ok");
-    scheduleRender();
+    showGroupScreen();
   } catch(e){
     toast("Attention boss! " + e.message, "err");
   }
@@ -458,9 +445,10 @@ async function leaveGroup(groupId){
     });
 
     await db.collection("students").doc(s.index).set({ ...s, group: null }, { merge: true });
+    await loadData(); // Refresh data
     currentStudent = { ...s, group: null };
     toast("Left group.", "");
-    scheduleRender();
+    showGroupScreen();
   } catch(e){
     toast("Leave failed: " + e.message, "err");
   }
